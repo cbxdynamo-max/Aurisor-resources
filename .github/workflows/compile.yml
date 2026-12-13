@@ -1,0 +1,33 @@
+name: Compile bot
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MT5
+        run: |
+          Invoke-WebRequest "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" -OutFile setup.exe
+          Start-Process .\setup.exe -ArgumentList "/auto"
+          $mt = "C:\Program Files\MetaTrader 5"
+          for ($i = 0; $i -lt 60 -and !(Test-Path "$mt\metaeditor64.exe"); $i++) { Start-Sleep 5 }
+          Start-Sleep 30
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process "$mt\terminal64.exe" -ArgumentList "/portable"
+          for ($i = 0; $i -lt 60 -and !(Test-Path "$mt\MQL5\Include\Trade\Trade.mqh"); $i++) { Start-Sleep 5 }
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Compile
+        run: |
+          $mt = "C:\Program Files\MetaTrader 5"
+          Copy-Item AurisorScalper.mq5 "$mt\MQL5\Experts\"
+          Start-Process "$mt\metaeditor64.exe" -Wait -ArgumentList '/portable', "/compile:`"$mt\MQL5\Experts\AurisorScalper.mq5`"", "/log:`"$pwd\compile.log`""
+          Get-Content compile.log
+          if (!(Test-Path "$mt\MQL5\Experts\AurisorScalper.ex5")) { exit 1 }
+          Copy-Item "$mt\MQL5\Experts\AurisorScalper.ex5" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bot
+          path: AurisorScalper.ex5
